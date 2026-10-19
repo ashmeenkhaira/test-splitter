@@ -1,13 +1,13 @@
 {
-  "tests/test_merge.py::test_new_timings_win_and_unseen_tests_survive": 0.001096799999686482,
-  "tests/test_merge.py::test_old_is_not_mutated": 0.0013259999996080296,
-  "tests/test_merge.py::test_no_old_file_yet": 0.0013748000001214677,
-  "tests/test_merge.py::test_a_correct_split_has_no_duplicates": 0.000853899999128771,
-  "tests/test_merge.py::test_duplicates_are_reported": 0.0008696999993844656,
-  "tests/test_app.py::test_login": 9.001611600000615,
-  "tests/test_app.py::test_signup": 2.0014838999995845,
-  "tests/test_app.py::test_search": 6.002518299999792,
-  "tests/test_app.py::test_pay": 5.001038399999743,
-  "tests/test_app.py::test_cart": 4.00171710000086,
-  "tests/test_app.py::test_logout": 1.0030624999999418
+  "tests/test_merge.py::test_new_timings_win_and_unseen_tests_survive": 0.0003900600000079635,
+  "tests/test_merge.py::test_old_is_not_mutated": 0.00029151600000432154,
+  "tests/test_merge.py::test_no_old_file_yet": 0.0003436289999996234,
+  "tests/test_merge.py::test_a_correct_split_has_no_duplicates": 0.00042855499999916447,
+  "tests/test_merge.py::test_duplicates_are_reported": 0.0002658069999981194,
+  "tests/test_app.py::test_login": 9.000775024,
+  "tests/test_app.py::test_signup": 2.000675175000005,
+  "tests/test_app.py::test_search": 6.000646725000003,
+  "tests/test_app.py::test_pay": 5.000669584999997,
+  "tests/test_app.py::test_cart": 4.000606396000002,
+  "tests/test_app.py::test_logout": 1.0006581049999994
 }
