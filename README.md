@@ -126,15 +126,30 @@ The slowest machine in each run passed cleanly, so the times above are unaffecte
 
 ## When it doesn't help
 
-On [networkx](https://github.com/networkx/networkx) (10,882 tests, one run),
-timesplit's slowest machine took 110s, against 93s for splitting by count:
+Time-based splitting only pays off when **a few tests dominate the total runtime**.
+Three repos, measured:
 
-- The slowest test took 65s in the full run but about 19s in a shard, so its
-  recorded time misled the split.
-- 91% of its tests take under 10 ms, so an even split by count was already balanced.
+| repo | tests | total | slowest test, as a share of total | result |
+|---|---|---|---|---|
+| Airbyte Python CDK | 4,677 | ~690s | 160–230s — **~25%** | **26% faster** |
+| [networkx](https://github.com/networkx/networkx) | 10,882 | 239s | 65s — 27%, but unstable | slower: 110s vs 93s |
+| [Reflex](https://github.com/reflex-dev/reflex) | 12,986 | 234s | 5.2s — **2.2%** | ~7%, inside CI noise |
 
-Timesplit helps most when a few tests take much longer than the rest and their
-times are stable.
+**networkx** had the skew but not the stability: its slowest test took 65s in a
+full run and about 19s alone in a shard, so the recorded time misled the split.
+91% of its tests run in under 10 ms.
+
+**Reflex** was flat to begin with — 89% of its tests run in under 10 ms and no
+single test exceeds 2.2% of the suite, so an even split by count was already
+near-optimal. The simulated gain at 4 machines was 16%, but each machine pays
+~85s of checkout and dependency install, which cuts the real gain to about 7% —
+smaller than the ±20% run-to-run variance of GitHub's own machines. Notably the
+split itself was *optimal*: it matched the theoretical lower bound at every shard
+count. The workload was the limit, not the algorithm.
+
+**Rule of thumb:** if your slowest test is less than roughly 10% of total
+runtime, per-machine setup cost will swallow the gain, and splitting by count is
+good enough.
 
 ## Status and limitations
 
@@ -147,6 +162,22 @@ times are stable.
 
 ## Related
 
-[pytest-split](https://github.com/jerry-git/pytest-split) is a mature plugin that
-also splits by recorded duration. This project is a from-scratch implementation,
-built to learn pytest's plugin hooks and to measure the effect on a real codebase.
+[pytest-split](https://github.com/jerry-git/pytest-split) (first released
+February 2020) is a mature plugin that splits by recorded duration too, using the
+same greedy longest-first approach — an algorithm that goes back to
+[Graham, 1969](https://en.wikipedia.org/wiki/Multiprocessor_scheduling), so
+neither project invented it. This one is a from-scratch implementation, written to
+learn pytest's plugin hooks and to measure the effect on real codebases.
+
+The one place the designs differ is keeping the timings fresh. pytest-split reads
+a durations file that someone has to regenerate by hand, so it drifts out of date
+as the codebase changes. Here, each shard already writes its own
+`.test-durations.shard<N>.json`, which is half of a self-refreshing loop — the job
+that merges them back isn't written yet (see Status above).
+
+That merge design isn't original either: a pytest-split user proposed exactly it
+in [issue #20](https://github.com/jerry-git/pytest-split/issues/20) in June 2021 —
+*"store the group durations as artifacts, and then have an additional job in the
+workflow which depends on the group runs that consolidates all the separate
+artifacts into one duration file"* — after noticing that sharing one cached file
+between concurrent shard jobs races. The issue is still open and unanswered.
