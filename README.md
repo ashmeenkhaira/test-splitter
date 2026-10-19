@@ -63,6 +63,66 @@ jobs:
 Each shard also saves its own timings to `.test-durations.shard<N>.json`. Add
 `.test-durations.shard*.json` to your `.gitignore`.
 
+**3. Keep the timings fresh.** Recorded times go stale as the code changes: new
+tests fall back to the 1 second default, and tests that got slower or faster keep
+their old numbers until someone re-records the whole suite by hand. Instead, merge
+what the shards already measured:
+
+```bash
+pytest-timesplit-merge          # or: python -m pytest_timesplit.merge
+```
+
+This reads every `.test-durations.shard*.json` in the current directory and folds
+them into `.test-durations.json`. Tests that ran get their new time, tests that
+didn't keep the time they had, and a test reported by two shards is flagged — it
+should be impossible, so it means the split is broken.
+
+In CI, upload each shard's file and add one job that depends on the shards:
+
+```yaml
+  test:
+    # ... the matrix job above, plus:
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: durations-${{ matrix.shard }}
+          path: .test-durations.shard${{ matrix.shard }}.json
+          include-hidden-files: true     # the file name starts with "."
+
+  merge-timings:
+    needs: test                           # waits for every shard to finish
+    if: github.ref == 'refs/heads/main'   # see the note below
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write                     # to push the updated file
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install git+https://github.com/ashmeenkhaira/test-splitter
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: durations-*
+          merge-multiple: true            # all shard files into one folder
+      - run: pytest-timesplit-merge
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .test-durations.json
+          git diff --staged --quiet || git commit -m "Update test durations"
+          git push
+```
+
+**Why main-branch-only.** This job pushes a commit, so it needs write access. Run
+it on pull requests and a PR from a fork could influence what gets committed using
+your repository's own credentials. Restricting it to your default branch also
+avoids concurrent pull requests fighting over the same generated file.
+
+**One rough edge:** nothing prunes entries for tests that were deleted or renamed,
+so the file grows slowly. Stale entries are harmless — they never match a
+collected test — but they are not cleaned up.
+
 ## How it works
 
 Every machine collects the full list of tests, splits it the same way, and keeps
@@ -154,11 +214,12 @@ good enough.
 ## Status and limitations
 
 - Not on PyPI yet; install from GitHub.
-- Timings are refreshed only by a full run without `--shard`. Shards save their
-  own timings, but merging them back into `.test-durations.json` isn't built yet.
-- A partial run (for example `pytest -k login`) overwrites `.test-durations.json`
-  with just those tests.
-- Not tested together with pytest-xdist.
+- Entries for deleted or renamed tests are never pruned from the timings file.
+- New measurements replace old ones outright. CI timings are noisy — the same
+  test varied 124–231s across identical runs in the benchmark below — so a
+  smoothed or averaged merge would likely be more stable than a plain overwrite.
+- Not tested together with pytest-xdist: each worker would write the same
+  timings file.
 
 ## Related
 
@@ -171,13 +232,14 @@ learn pytest's plugin hooks and to measure the effect on real codebases.
 
 The one place the designs differ is keeping the timings fresh. pytest-split reads
 a durations file that someone has to regenerate by hand, so it drifts out of date
-as the codebase changes. Here, each shard already writes its own
-`.test-durations.shard<N>.json`, which is half of a self-refreshing loop — the job
-that merges them back isn't written yet (see Status above).
+as the codebase changes. Here, each shard writes its own
+`.test-durations.shard<N>.json` and `pytest-timesplit-merge` folds them back into
+the master file, so the runs you already pay for keep the timings current.
 
-That merge design isn't original either: a pytest-split user proposed exactly it
-in [issue #20](https://github.com/jerry-git/pytest-split/issues/20) in June 2021 —
+That design isn't original either. A pytest-split user proposed exactly it in
+[issue #20](https://github.com/jerry-git/pytest-split/issues/20) in June 2021 —
 *"store the group durations as artifacts, and then have an additional job in the
 workflow which depends on the group runs that consolidates all the separate
 artifacts into one duration file"* — after noticing that sharing one cached file
-between concurrent shard jobs races. The issue is still open and unanswered.
+between concurrent shard jobs races. The issue is still open and unanswered, so
+this is an implementation of someone else's idea, not a new one.

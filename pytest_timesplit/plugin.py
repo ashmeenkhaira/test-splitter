@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from pytest_timesplit.merge import merge_durations
 from pytest_timesplit.splitter import split_tests
 durations = {}
 
@@ -15,12 +16,22 @@ def pytest_sessionfinish(session, exitstatus):
     shard = session.config.getoption("--shard")
     # rootdir, not the current folder: pytest may be started from a subfolder
     root = session.config.rootpath
-    if shard is None:
-        path = root / ".test-durations.json"
-    else:
-        path = root / f".test-durations.shard{shard}.json"
+
+    if shard is not None:
+        # just this shard's own times; `pytest-timesplit-merge` combines them later
+        with open(root / f".test-durations.shard{shard}.json", "w") as f:
+            json.dump(durations, f, indent=2)
+        return
+
+    # The master file is merged, not replaced, so a partial run (pytest -k ...)
+    # cannot wipe out the timings of the tests it didn't run.
+    path = root / ".test-durations.json"
+    old = {}
+    if path.exists():
+        with open(path) as f:
+            old = json.load(f)
     with open(path, "w") as f:
-        json.dump(durations, f, indent=2)
+        json.dump(merge_durations(old, [durations]), f, indent=2)
 
 
 def pytest_addoption(parser):
